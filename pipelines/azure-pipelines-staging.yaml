@@ -1,0 +1,31 @@
+trigger:
+  branches:
+    include:
+      - staging
+  paths:
+    include:
+      - environments/staging/**
+      - modules/**
+      - pipelines/**
+
+pr:
+  branches:
+    include:
+      - staging
+  paths:
+    include:
+      - environments/staging/**
+      - modules/**
+      - pipelines/**
+
+extends:
+  template: templates/terraform-env.yml
+  parameters:
+    envName: staging
+    branchRef: refs/heads/staging
+    serviceConnection: sc-oidc-tf-staging
+    workingDir: environments/staging
+    adoEnvironment: tf-staging
+    stateStorageAccount: st3tierlabtfstate01
+    stateContainer: tfstate
+    stateKey: staging.terraform.tfstate

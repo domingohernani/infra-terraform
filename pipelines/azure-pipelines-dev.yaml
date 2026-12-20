@@ -1,0 +1,33 @@
+trigger:
+  branches:
+    include:
+      - dev
+  paths:
+    include:
+      - environments/dev/**
+      - modules/**
+      - pipelines/**
+      - azure-pipelines.yml
+
+pr:
+  branches:
+    include:
+      - dev
+  paths:
+    include:
+      - environments/dev/**
+      - modules/**
+      - pipelines/**
+      - azure-pipelines.yml
+
+extends:
+  template: templates/terraform-env.yml
+  parameters:
+    envName: dev
+    branchRef: refs/heads/dev
+    serviceConnection: sc-oidc-tf-dev
+    workingDir: environments/dev
+    adoEnvironment: tf-dev
+    stateStorageAccount: st3tierlabtfstate01
+    stateContainer: tfstate
+    stateKey: dev.terraform.tfstate

@@ -1,0 +1,113 @@
+parameters:
+  - name: envName
+    type: string
+  - name: branchRef
+    type: string
+  - name: tfVersion
+    type: string
+    default: "1.9.8"
+  - name: serviceConnection
+    type: string
+  - name: workingDir
+    type: string
+  - name: adoEnvironment
+    type: string
+  - name: stateStorageAccount
+    type: string
+  - name: stateContainer
+    type: string
+  - name: stateKey
+    type: string
+  - name: dependsOnStage
+    type: string
+    default: ""
+
+stages:
+  - stage: Plan_${{ parameters.envName }}
+    displayName: "Terraform Plan (${{ parameters.envName }})"
+    ${{ if ne(parameters.dependsOnStage, '') }}:
+      dependsOn: ${{ parameters.dependsOnStage }}
+    jobs:
+      - job: Plan
+        pool:
+          vmImage: "ubuntu-latest"
+        steps:
+          - checkout: self
+
+          - task: AzureCLI@2
+            displayName: "Install TF, Fmt, Init, Validate & Plan (${{ parameters.envName }})"
+            inputs:
+              azureSubscription: "${{ parameters.serviceConnection }}"
+              scriptType: bash
+              scriptLocation: inlineScript
+              addSpnToEnvironment: true
+              inlineScript: |
+                set -euo pipefail
+
+                curl -fsSL "https://releases.hashicorp.com/terraform/${{ parameters.tfVersion }}/terraform_${{ parameters.tfVersion }}_linux_amd64.zip" -o /tmp/tf.zip
+                unzip -qo /tmp/tf.zip -d /usr/local/bin/
+                terraform -version
+
+                export ARM_CLIENT_ID="$servicePrincipalId"
+                export ARM_TENANT_ID="$tenantId"
+                export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+                export ARM_OIDC_TOKEN="$idToken"
+                export ARM_USE_OIDC=true
+
+                terraform -chdir="${{ parameters.workingDir }}" fmt -check -recursive
+                terraform -chdir="${{ parameters.workingDir }}" init -input=false -reconfigure \
+                  -backend-config="storage_account_name=${{ parameters.stateStorageAccount }}" \
+                  -backend-config="container_name=${{ parameters.stateContainer }}" \
+                  -backend-config="key=${{ parameters.stateKey }}"
+                terraform -chdir="${{ parameters.workingDir }}" validate
+                terraform -chdir="${{ parameters.workingDir }}" plan -input=false -out=tfplan
+
+          - publish: ${{ parameters.workingDir }}/tfplan
+            artifact: tfplan-${{ parameters.envName }}
+            displayName: "Publish tfplan-${{ parameters.envName }}"
+
+  - stage: Apply_${{ parameters.envName }}
+    displayName: "Terraform Apply (${{ parameters.envName }})"
+    dependsOn: Plan_${{ parameters.envName }}
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], '${{ parameters.branchRef }}'), ne(variables['Build.Reason'], 'PullRequest'))
+    jobs:
+      - deployment: Apply
+        displayName: "Apply Terraform (${{ parameters.envName }})"
+        environment: "${{ parameters.adoEnvironment }}"
+        pool:
+          vmImage: "ubuntu-latest"
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - download: current
+                  artifact: tfplan-${{ parameters.envName }}
+
+                - task: AzureCLI@2
+                  displayName: "Install TF, Init & Apply (${{ parameters.envName }})"
+                  inputs:
+                    azureSubscription: "${{ parameters.serviceConnection }}"
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    addSpnToEnvironment: true
+                    inlineScript: |
+                      set -euo pipefail
+
+                      curl -fsSL "https://releases.hashicorp.com/terraform/${{ parameters.tfVersion }}/terraform_${{ parameters.tfVersion }}_linux_amd64.zip" -o /tmp/tf.zip
+                      unzip -qo /tmp/tf.zip -d /usr/local/bin/
+                      terraform -version
+
+                      cp "$(Pipeline.Workspace)/tfplan-${{ parameters.envName }}/tfplan" "${{ parameters.workingDir }}/tfplan"
+
+                      export ARM_CLIENT_ID="$servicePrincipalId"
+                      export ARM_TENANT_ID="$tenantId"
+                      export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+                      export ARM_OIDC_TOKEN="$idToken"
+                      export ARM_USE_OIDC=true
+
+                      terraform -chdir="${{ parameters.workingDir }}" init -input=false -reconfigure \
+                        -backend-config="storage_account_name=${{ parameters.stateStorageAccount }}" \
+                        -backend-config="container_name=${{ parameters.stateContainer }}" \
+                        -backend-config="key=${{ parameters.stateKey }}"
+                      terraform -chdir="${{ parameters.workingDir }}" apply -input=false -auto-approve tfplan

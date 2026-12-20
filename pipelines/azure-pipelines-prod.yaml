@@ -1,0 +1,31 @@
+trigger:
+  branches:
+    include:
+      - prod
+  paths:
+    include:
+      - environments/prod/**
+      - modules/**
+      - pipelines/**
+
+pr:
+  branches:
+    include:
+      - prod
+  paths:
+    include:
+      - environments/prod/**
+      - modules/**
+      - pipelines/**
+
+extends:
+  template: templates/terraform-env.yml
+  parameters:
+    envName: prod
+    branchRef: refs/heads/prod
+    serviceConnection: sc-oidc-tf-prod
+    workingDir: environments/prod
+    adoEnvironment: tf-prod
+    stateStorageAccount: st3tierlabtfstate01
+    stateContainer: tfstate
+    stateKey: prod.terraform.tfstate

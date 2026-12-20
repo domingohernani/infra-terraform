@@ -7,7 +7,6 @@ trigger:
       - environments/dev/**
       - modules/**
       - pipelines/**
-      - azure-pipelines.yml
 
 pr:
   branches:
@@ -18,10 +17,9 @@ pr:
       - environments/dev/**
       - modules/**
       - pipelines/**
-      - azure-pipelines.yml
 
 extends:
-  template: templates/terraform-env.yml
+  template: templates/terraform-env.yaml
   parameters:
     envName: dev
     branchRef: refs/heads/dev

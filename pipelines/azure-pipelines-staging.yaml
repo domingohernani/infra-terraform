@@ -19,7 +19,7 @@ pr:
       - pipelines/**
 
 extends:
-  template: templates/terraform-env.yml
+  template: templates/terraform-env.yaml
   parameters:
     envName: staging
     branchRef: refs/heads/staging

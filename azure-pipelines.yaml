@@ -1,0 +1,110 @@
+trigger:
+  branches:
+    include:
+      - dev
+  paths:
+    include:
+      - environments/dev/**
+      - modules/**
+      - pipelines/**
+      - azure-pipelines.yml
+
+pr:
+  branches:
+    include:
+      - dev
+  paths:
+    include:
+      - environments/dev/**
+      - modules/**
+      - pipelines/**
+      - azure-pipelines.yml
+
+variables:
+  TF_VERSION: "1.9.8"
+  SERVICE_CONNECTION: "sc-oidc-tf-dev"
+  TF_WORKING_DIR: "environments/dev"
+  ADO_ENVIRONMENT: "tf-dev"
+
+stages:
+  - stage: Plan_dev
+    displayName: "Terraform Plan (dev)"
+    jobs:
+      - job: Plan
+        pool:
+          vmImage: "ubuntu-latest"
+        steps:
+          - checkout: self
+
+          - task: TerraformInstaller@1
+            displayName: "Install Terraform"
+            inputs:
+              terraformVersion: "$(TF_VERSION)"
+
+          - task: AzureCLI@2
+            displayName: "Fmt, Init, Validate & Plan"
+            inputs:
+              azureSubscription: "$(SERVICE_CONNECTION)"
+              scriptType: bash
+              scriptLocation: inlineScript
+              addSpnToEnvironment: true
+              inlineScript: |
+                set -euo pipefail
+                export ARM_CLIENT_ID="$servicePrincipalId"
+                export ARM_TENANT_ID="$tenantId"
+                export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+                export ARM_OIDC_TOKEN="$idToken"
+                export ARM_USE_OIDC=true
+
+                terraform -chdir="$(TF_WORKING_DIR)" fmt -check -recursive
+                terraform -chdir="$(TF_WORKING_DIR)" init -input=false
+                terraform -chdir="$(TF_WORKING_DIR)" validate
+                terraform -chdir="$(TF_WORKING_DIR)" plan -input=false -out=tfplan
+
+          - publish: $(TF_WORKING_DIR)/tfplan
+            artifact: tfplan-dev
+            displayName: "Publish tfplan artifact"
+
+  - stage: Apply_dev
+    displayName: "Terraform Apply (dev)"
+    dependsOn: Plan_dev
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/dev'))
+    jobs:
+      - deployment: Apply
+        displayName: "Apply Terraform (dev)"
+        environment: "$(ADO_ENVIRONMENT)"
+        pool:
+          vmImage: "ubuntu-latest"
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: TerraformInstaller@1
+                  displayName: "Install Terraform"
+                  inputs:
+                    terraformVersion: "$(TF_VERSION)"
+
+                - download: current
+                  artifact: tfplan-dev
+
+                - task: AzureCLI@2
+                  displayName: "Init & Apply Saved Plan"
+                  inputs:
+                    azureSubscription: "$(SERVICE_CONNECTION)"
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    addSpnToEnvironment: true
+                    inlineScript: |
+                      set -euo pipefail
+                      cp "$(Pipeline.Workspace)/tfplan-dev/tfplan" "$(TF_WORKING_DIR)/tfplan"
+
+                      export ARM_CLIENT_ID="$servicePrincipalId"
+                      export ARM_TENANT_ID="$tenantId"
+                      export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
+                      export ARM_OIDC_TOKEN="$idToken"
+                      export ARM_USE_OIDC=true
+
+                      terraform -chdir="$(TF_WORKING_DIR)" init -input=false
+                      terraform -chdir="$(TF_WORKING_DIR)" apply -input=false -auto-approve tfplan

@@ -36,13 +36,8 @@ stages:
         steps:
           - checkout: self
 
-          - task: TerraformInstaller@1
-            displayName: "Install Terraform"
-            inputs:
-              terraformVersion: "$(TF_VERSION)"
-
           - task: AzureCLI@2
-            displayName: "Fmt, Init, Validate & Plan"
+            displayName: "Install TF, Fmt, Init, Validate & Plan"
             inputs:
               azureSubscription: "$(SERVICE_CONNECTION)"
               scriptType: bash
@@ -50,6 +45,11 @@ stages:
               addSpnToEnvironment: true
               inlineScript: |
                 set -euo pipefail
+
+                curl -fsSL "https://releases.hashicorp.com/terraform/$(TF_VERSION)/terraform_$(TF_VERSION)_linux_amd64.zip" -o /tmp/tf.zip
+                unzip -qo /tmp/tf.zip -d /usr/local/bin/
+                terraform -version
+
                 export ARM_CLIENT_ID="$servicePrincipalId"
                 export ARM_TENANT_ID="$tenantId"
                 export ARM_SUBSCRIPTION_ID="$(az account show --query id -o tsv)"
@@ -80,17 +80,11 @@ stages:
             deploy:
               steps:
                 - checkout: self
-
-                - task: TerraformInstaller@1
-                  displayName: "Install Terraform"
-                  inputs:
-                    terraformVersion: "$(TF_VERSION)"
-
                 - download: current
                   artifact: tfplan-dev
 
                 - task: AzureCLI@2
-                  displayName: "Init & Apply Saved Plan"
+                  displayName: "Install TF, Init & Apply Saved Plan"
                   inputs:
                     azureSubscription: "$(SERVICE_CONNECTION)"
                     scriptType: bash
@@ -98,6 +92,11 @@ stages:
                     addSpnToEnvironment: true
                     inlineScript: |
                       set -euo pipefail
+
+                      curl -fsSL "https://releases.hashicorp.com/terraform/$(TF_VERSION)/terraform_$(TF_VERSION)_linux_amd64.zip" -o /tmp/tf.zip
+                      unzip -qo /tmp/tf.zip -d /usr/local/bin/
+                      terraform -version
+
                       cp "$(Pipeline.Workspace)/tfplan-dev/tfplan" "$(TF_WORKING_DIR)/tfplan"
 
                       export ARM_CLIENT_ID="$servicePrincipalId"

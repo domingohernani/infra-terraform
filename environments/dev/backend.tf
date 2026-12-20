@@ -4,6 +4,6 @@ terraform {
     use_azuread_auth     = true
     storage_account_name = "st3tierlabtfstate01"
     container_name       = "tfstate"
-    key                  = "prod.terraform.tfstate"
+    key                  = "dev.terraform.tfstate"
   }
 }

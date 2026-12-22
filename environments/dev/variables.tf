@@ -16,3 +16,7 @@ variable "location" {
   type    = string
   default = "southeastasia"
 }
+
+variable "acr_sku" {
+  type = string
+}
